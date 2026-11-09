@@ -1,6 +1,20 @@
+# Build output
 build/
 *.o
 *.out
 a.out
+
+# Run logs are produced by running the tool, not checked in. The report script
+# needs one, so docs explain how to generate it rather than shipping a stale one.
+# Deliberately NOT "*.jsonl": report/testdata/ holds committed fixtures so the
+# report tests are reproducible without first running the sandbox.
+/runs.jsonl
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors / OS
 .vscode/
+.idea/
 .DS_Store
