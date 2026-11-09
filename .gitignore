@@ -10,6 +10,11 @@ a.out
 # report tests are reproducible without first running the sandbox.
 /runs.jsonl
 
+# Local practice scratch: hand-written versions of files that already exist in
+# src/, kept out of the repo so `git diff` does not spoil the reference. A
+# finished exercise gets promoted into src/ and the directory removed.
+exercise/
+
 # Python
 __pycache__/
 *.pyc
