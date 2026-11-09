@@ -63,7 +63,15 @@ typedef struct user_regs_struct sl_regs;
 
 #elif defined(__aarch64__)
 /* On aarch64 the NT_PRSTATUS regset is struct user_pt_regs, which comes from
- * the kernel's own uapi header rather than from glibc. */
+ * the kernel's own uapi header rather than from glibc:
+ *
+ *   struct user_pt_regs { __u64 regs[31]; __u64 sp, pc, pstate; };   // 272 B
+ *
+ * glibc's <sys/user.h> independently defines a byte-identical struct under the
+ * name user_regs_struct, so either would work and the two do not collide. We
+ * take the kernel's name because NT_PRSTATUS is a kernel interface, and
+ * depending on the header that defines the interface is the smaller surprise.
+ * (Checked against arch/arm64/include/uapi/asm/ptrace.h.) */
 # include <asm/ptrace.h>
 typedef struct user_pt_regs sl_regs;
 # define SL_ARCH_NAME "aarch64"
