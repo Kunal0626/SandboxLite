@@ -136,6 +136,17 @@ MSG
   exit 1
 fi
 
+# A mount can succeed and still be unreadable: macOS may deny multipassd access to
+# ~/Downloads, ~/Desktop or ~/Documents. `make vm-test` does not need it.
+# Read a byte rather than using `test -r`, which reports success in that state.
+# Capture the output instead of sending it to /dev/null: multipass 1.17.0 exec
+# hangs on macOS when its stdout is /dev/null.
+if ! mount_out="$(multipass exec "$VM_NAME" -- head -c 1 "$MOUNT_POINT/Makefile" 2>&1)"; then
+  warn "the mount is not readable inside the VM. 'make vm-test' still works,
+    because it copies the repo in. To work in the mount itself, give multipassd
+    Full Disk Access in System Settings -> Privacy & Security."
+fi
+
 # ----------------------------------------------------------------- provision ---
 
 say "installing packages (this takes a few minutes the first time)"

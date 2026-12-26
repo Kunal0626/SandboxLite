@@ -40,7 +40,6 @@ PROG_BIN := $(patsubst tests/progs/%.c,$(BIN)/%,$(PROG_SRC))
 # Host-side VM plumbing. These targets run on macOS, so they must not depend on
 # the platform guard below.
 VM_NAME ?= sandboxlite
-VM_DIR  ?= /home/ubuntu/sandboxlite
 
 .DEFAULT_GOAL := all
 
@@ -100,8 +99,15 @@ vm-up:
 vm-shell:
 	multipass shell $(VM_NAME)
 
+# Copies the working tree into a fresh temporary directory in the VM rather than
+# using the multipass mount: macOS privacy controls can leave the mount present
+# but unreadable when the repo is under ~/Downloads, ~/Desktop or ~/Documents.
+# Ubuntu clears /tmp when the VM boots.
 vm-test:
-	multipass exec $(VM_NAME) -- bash -lc 'cd $(VM_DIR) && make clean && make check'
+	COPYFILE_DISABLE=1 tar --no-xattrs --exclude ./.git --exclude ./build -cf - . | \
+	  multipass exec $(VM_NAME) -- bash -c 'set -e; \
+	    dir=$$(mktemp -d /tmp/sandboxlite.XXXXXX); tar -xf - -C "$$dir"; \
+	    echo "testing in $$dir"; make -C "$$dir" check'
 
 vm-destroy:
 	multipass delete --purge $(VM_NAME)
