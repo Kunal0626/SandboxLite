@@ -2,7 +2,7 @@
 
 **Syscall-level process sandbox**
 
-> Status: In progress. Code is being built and will be added here.
+> Status: In progress. The build setup and register layer exist; the tracer is next. No sandboxing works yet.
 
 Runs an untrusted program, watches every system call it makes, and blocks anything outside a per-program allowlist.
 
@@ -25,6 +25,8 @@ Runs an untrusted program, watches every system call it makes, and blocks anythi
 - Anomaly detection
 
 ## Roadmap
+Daily plan and release dates: [docs/ROADMAP.md](docs/ROADMAP.md).
+
 - [ ] ptrace tracer loop that logs every syscall
 - [ ] Policy file format and parser
 - [ ] Allow / deny enforcement with kill-and-log
