@@ -21,7 +21,7 @@ One small, tested step per day from 27 December 2026 to 27 June 2027.
 
 ## Setup
 
-- [ ] Sun 27 Dec: Create the VM, run `make check`, record the result and fix any failure
+- [x] Sun 27 Dec: Create the VM, run `make check`, record the result and fix any failure
 
 ## Week 1: Environment and arch layer (28 Dec to 3 Jan)
 

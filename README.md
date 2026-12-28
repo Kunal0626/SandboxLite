@@ -26,6 +26,7 @@ Runs an untrusted program, watches every system call it makes, and blocks anythi
 
 ## Roadmap
 Daily plan and release dates: [docs/ROADMAP.md](docs/ROADMAP.md).
+Test VM and baseline result: [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
 
 - [ ] ptrace tracer loop that logs every syscall
 - [ ] Policy file format and parser
