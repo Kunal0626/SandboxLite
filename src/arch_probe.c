@@ -7,9 +7,10 @@
  * Everything in Phase 2 onwards assumes sl_syscall_nr() and sl_arg() are
  * correct. If they are not, the tracer still runs, still prints syscall names,
  * and is simply wrong -- quietly, in a way that looks like a working program.
- * So before building anything on top, we drive a child through two syscalls
- * whose number and arguments we chose ourselves, and assert we read back
- * exactly those values.
+ * So before building anything on top, we drive a child through syscalls whose
+ * number and arguments we chose ourselves, and assert we read back exactly
+ * those values. Then we change the number of one and assert that the kernel
+ * really ran the other syscall.
  *
  * ---------------------------------------------------------------------------
  * This is deliberately the NAIVE tracer
@@ -19,7 +20,7 @@
  * desynchronise permanently if any of those assumptions broke. Every one of
  * those is a real bug, and fixing them is what Phase 2's tracer is for. They
  * are safe to assume *here* only because this child is a dozen instructions
- * long and does nothing but two syscalls we picked.
+ * long and does nothing but the syscalls we picked.
  *
  * Read this file, then read Phase 2's tracer, and the difference between them
  * is the actual content of "handling ptrace stop types correctly".
@@ -65,7 +66,7 @@ static void expect(const char *what, unsigned long got, unsigned long want)
 	       what, got, want, ok ? "ok" : "FAIL");
 }
 
-/* The two syscalls the child makes, chosen so that every value we read back is
+/* The syscalls the child makes, chosen so that every value we read back is
  * one we put there:
  *
  *   getppid  -- no arguments, and a return value we can predict exactly (our
@@ -76,6 +77,7 @@ static void expect(const char *what, unsigned long got, unsigned long want)
  *               On x86-64 argument 3 is the r10-not-rcx case, which is the
  *               single most likely arch-layer bug, so it matters that this
  *               syscall takes at least four arguments.
+ *   getppid  -- again, but probe_redirect() turns this one into getpid.
  *
  * No stdio in the child: printf() would mmap a buffer and write(2), inserting
  * syscalls between the ones we mean to observe.
@@ -90,6 +92,7 @@ static _Noreturn void child_body(void)
 		(unsigned long)(MAP_PRIVATE | MAP_ANONYMOUS),
 		(unsigned long)-1,
 		(unsigned long)0);
+	syscall(SYS_getppid);
 	_exit(0);
 }
 
@@ -191,6 +194,57 @@ static void probe_one(pid_t pid, const struct expectation *e)
 	}
 }
 
+/* Turn the child's next getppid into a getpid and check which one ran.
+ *
+ * The evidence has to be something the kernel produced, not something we wrote.
+ * On aarch64 a wrong implementation can store the new number in x8, read it
+ * back, and still have the original syscall run, so reading the number again
+ * proves nothing. The return value does: getppid would give the tracer's pid
+ * and getpid gives the child's, and both are known here. Neither call takes
+ * arguments, so nothing but the number decides the result. */
+static void probe_redirect(pid_t pid)
+{
+	sl_regs r;
+	int status;
+
+	printf("\n  getppid redirected to getpid:\n");
+
+	/* ------------------------------------------------- entry stop ---- */
+	if (next_syscall_stop(pid, &status) != 0) {
+		printf("    tracee vanished before the entry stop  FAIL\n");
+		failures++;
+		return;
+	}
+	if (sl_regs_get(pid, &r) == -1) {
+		perror("    sl_regs_get(entry)");
+		failures++;
+		return;
+	}
+	expect("nr @entry", (unsigned long)sl_syscall_nr(&r),
+	       (unsigned long)SYS_getppid);
+
+	if (sl_set_syscall_nr(pid, &r, SYS_getpid) == -1) {
+		perror("    sl_set_syscall_nr");
+		failures++;
+		return;
+	}
+	expect("nr in snapshot", (unsigned long)sl_syscall_nr(&r),
+	       (unsigned long)SYS_getpid);
+
+	/* -------------------------------------------------- exit stop ---- */
+	if (next_syscall_stop(pid, &status) != 0) {
+		printf("    tracee vanished before the exit stop  FAIL\n");
+		failures++;
+		return;
+	}
+	if (sl_regs_get(pid, &r) == -1) {
+		perror("    sl_regs_get(exit)");
+		failures++;
+		return;
+	}
+	expect("retval", (unsigned long)sl_retval(&r), (unsigned long)pid);
+}
+
 int main(void)
 {
 	printf("arch-probe\n");
@@ -279,6 +333,7 @@ int main(void)
 
 	for (size_t i = 0; i < sizeof checks / sizeof checks[0]; i++)
 		probe_one(pid, &checks[i]);
+	probe_redirect(pid);
 
 	/* Let the child run to completion so we reap it rather than relying on
 	 * PTRACE_O_EXITKILL to clean up after us. */
