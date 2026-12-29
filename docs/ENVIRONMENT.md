@@ -35,9 +35,18 @@ as an ordinary user. On 28 December 2026 it built without warnings and passed:
 | arch-probe: `mmap` number at entry and exit, all six arguments, non-error return | pass |
 | hello, untraced | pass |
 
+Added on 29 December 2026, same VM, also passing:
+
+| Check | Result |
+|---|---|
+| arch-probe: `getppid` redirected to `getpid` returns the child's pid | pass |
+| arch-probe: redirecting a dead tracee fails with `ESRCH`, snapshot unchanged | pass |
+
+The redirect check was also run against a deliberately wrong arch layer that
+writes only `x8`. The original `getppid` ran and the check failed, as it should.
+
 ## Not covered yet
 
 - The x86-64 arch layer has not been run. This VM is aarch64, and ptrace does
   not work under qemu-user emulation.
-- `sl_set_syscall_nr()` and `sl_set_retval()` are compiled but no check calls
-  them.
+- `sl_set_retval()` is compiled but no check calls it.

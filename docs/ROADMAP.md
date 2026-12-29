@@ -27,7 +27,7 @@ One small, tested step per day from 27 December 2026 to 27 June 2027.
 
 Goal: The probe passes on aarch64 in the VM and x86-64 in CI.
 
-- [ ] Mon 28 Dec: Add probe checks for sl_set_syscall_nr (redirect one syscall)
+- [x] Mon 28 Dec: Add probe checks for sl_set_syscall_nr (redirect one syscall)
 - [ ] Tue 29 Dec: Add probe checks for sl_set_retval, including a cancelled call returning EPERM
 - [ ] Wed 30 Dec: Finish the aarch64 arch layer exercise and promote it to src/
 - [ ] Thu 31 Dec: Add a Makefile target that cross-compiles the x86-64 arch layer

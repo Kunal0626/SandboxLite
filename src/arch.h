@@ -105,7 +105,12 @@ long          sl_retval(const sl_regs *r);
  *
  * Call sl_set_syscall_nr() only at a syscall-ENTRY stop and sl_set_retval()
  * only at a syscall-EXIT stop; at any other time the kernel will either ignore
- * the write or act on it in a way you did not intend. */
+ * the write or act on it in a way you did not intend.
+ *
+ * After a redirect, do not use sl_syscall_nr() at the exit stop to find out
+ * which syscall ran. On aarch64 it still reports the number the tracee asked
+ * for, because the redirect never touches x8; on x86-64 orig_rax holds the new
+ * number. A tracer that needs either must remember it from the entry stop. */
 int sl_set_syscall_nr(pid_t pid, sl_regs *r, long nr);
 int sl_set_retval(pid_t pid, sl_regs *r, long v);
 
