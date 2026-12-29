@@ -27,6 +27,7 @@
  */
 #include "arch.h"
 
+#include <errno.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -202,7 +203,7 @@ static void probe_one(pid_t pid, const struct expectation *e)
  * proves nothing. The return value does: getppid would give the tracer's pid
  * and getpid gives the child's, and both are known here. Neither call takes
  * arguments, so nothing but the number decides the result. */
-static void probe_redirect(pid_t pid)
+static void probe_redirect(pid_t pid, sl_regs *last)
 {
 	sl_regs r;
 	int status;
@@ -243,6 +244,27 @@ static void probe_redirect(pid_t pid)
 		return;
 	}
 	expect("retval", (unsigned long)sl_retval(&r), (unsigned long)pid);
+	*last = r;
+}
+
+/* A write to a tracee that no longer exists must fail loudly and leave the
+ * caller's snapshot alone. A sandbox that believed the write had worked would
+ * log a syscall as blocked when it was not. `r` is a snapshot from before the
+ * tracee exited, and `pid` has already been reaped. */
+static void probe_dead_tracee(pid_t pid, sl_regs *r)
+{
+	long before = sl_syscall_nr(r);
+
+	printf("\n  sl_set_syscall_nr on a dead tracee:\n");
+
+	errno = 0;
+	int rc = sl_set_syscall_nr(pid, r, SYS_mmap);
+	int err = errno;
+
+	expect("return", (unsigned long)rc, (unsigned long)-1);
+	expect("errno", (unsigned long)err, (unsigned long)ESRCH);
+	expect("nr in snapshot", (unsigned long)sl_syscall_nr(r),
+	       (unsigned long)before);
 }
 
 int main(void)
@@ -333,12 +355,21 @@ int main(void)
 
 	for (size_t i = 0; i < sizeof checks / sizeof checks[0]; i++)
 		probe_one(pid, &checks[i]);
-	probe_redirect(pid);
+
+	sl_regs last = { 0 };
+
+	probe_redirect(pid, &last);
 
 	/* Let the child run to completion so we reap it rather than relying on
 	 * PTRACE_O_EXITKILL to clean up after us. */
-	while (next_syscall_stop(pid, &status) == 0)
+	int gone;
+
+	while ((gone = next_syscall_stop(pid, &status)) == 0)
 		;
+	if (gone != 1)
+		return 1;
+
+	probe_dead_tracee(pid, &last);
 
 	printf("\n");
 	if (failures > 0) {
