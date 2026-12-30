@@ -89,9 +89,12 @@ int sl_set_syscall_nr(pid_t pid, sl_regs *r, long nr)
 	 * which is precisely why tests/run_matrix.sh asserts on the observed
 	 * outcome rather than on "the tracer said it blocked it".
 	 *
-	 * Writing -1 means "no such syscall": the kernel fails the call with
-	 * ENOSYS and runs nothing, which is how `errno(E)` cancels a syscall
-	 * before the exit stop rewrites its return value. */
+	 * Writing -1 means "no such syscall": the kernel runs nothing, which is
+	 * how `errno(E)` cancels a syscall before the exit stop rewrites its
+	 * return value. That rewrite is not optional here. x86-64 leaves ENOSYS
+	 * behind for a cancelled call, but aarch64 leaves x0 alone, and x0
+	 * still holds argument 0. Without the rewrite a blocked close(3) would
+	 * appear to return 3, and a blocked close(0) would look like success. */
 	int scno = (int)nr;
 	struct iovec iov = { .iov_base = &scno, .iov_len = sizeof scno };
 

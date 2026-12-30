@@ -45,8 +45,28 @@ Added on 29 December 2026, same VM, also passing:
 The redirect check was also run against a deliberately wrong arch layer that
 writes only `x8`. The original `getppid` ran and the check failed, as it should.
 
+Added on 30 December 2026, same VM, also passing:
+
+| Check | Result |
+|---|---|
+| arch-probe: a replaced `getppid` return value is what the child receives | pass |
+| arch-probe: a cancelled `close` gives the child -1 and `EPERM` | pass |
+| arch-probe: closing the same descriptor again succeeds, so the cancelled call did not run | pass |
+| arch-probe: setting the return value of a dead tracee fails with `ESRCH`, snapshot unchanged | pass |
+
+These were also run against three deliberately wrong arch layers, and each one
+failed: a return value changed only in the snapshot, a syscall number written
+only to `x8`, and a snapshot not restored after a failed write. With the second,
+the child still saw `EPERM` although the `close` had run. Only the second
+`close` exposed it.
+
+On this kernel a cancelled call does not return `ENOSYS`. A `close(3)` whose
+number was set to -1 came back with 3, its own first argument, because aarch64
+keeps argument 0 and the return value in `x0` and the kernel leaves it alone. A
+tracer must therefore always set the return value of a call it blocks.
+
 ## Not covered yet
 
 - The x86-64 arch layer has not been run. This VM is aarch64, and ptrace does
-  not work under qemu-user emulation.
-- `sl_set_retval()` is compiled but no check calls it.
+  not work under qemu-user emulation. That includes the `ENOSYS` result that
+  `src/arch.h` describes for a cancelled call on x86-64.

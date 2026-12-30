@@ -107,6 +107,14 @@ long          sl_retval(const sl_regs *r);
  * only at a syscall-EXIT stop; at any other time the kernel will either ignore
  * the write or act on it in a way you did not intend.
  *
+ * To block a syscall, set its number to -1 at the entry stop and then ALWAYS
+ * set a return value at the exit stop. What a cancelled call returns otherwise
+ * depends on the architecture: ENOSYS on x86-64, but argument 0 on aarch64,
+ * which the tracee may well read as success.
+ *
+ * Give sl_set_retval() a snapshot fetched at that same exit stop. It writes the
+ * whole register set back, so an older snapshot would restore stale registers.
+ *
  * After a redirect, do not use sl_syscall_nr() at the exit stop to find out
  * which syscall ran. On aarch64 it still reports the number the tracee asked
  * for, because the redirect never touches x8; on x86-64 orig_rax holds the new
