@@ -10,7 +10,8 @@
  * So before building anything on top, we drive a child through syscalls whose
  * number and arguments we chose ourselves, and assert we read back exactly
  * those values. Then we change the number of one and assert that the kernel
- * really ran the other syscall.
+ * really ran the other syscall, and change what two others return and assert
+ * that the child really saw the new value.
  *
  * ---------------------------------------------------------------------------
  * This is deliberately the NAIVE tracer
@@ -28,6 +29,7 @@
 #include "arch.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -39,6 +41,10 @@
 #include <unistd.h>
 
 #define PROBE_MMAP_LEN 4096
+
+/* A return value getppid cannot produce: larger than the kernel's biggest
+ * possible pid (2^22), and positive, so libc does not read it as an error. */
+#define PROBE_RETVAL 0x5ab0ca11L
 
 static int failures;
 
@@ -67,6 +73,16 @@ static void expect(const char *what, unsigned long got, unsigned long want)
 	       what, got, want, ok ? "ok" : "FAIL");
 }
 
+/* Tell the tracer what a syscall looked like from inside the child.
+ *
+ * getppid ignores its arguments, but they still pass through the argument
+ * registers, where the tracer can read them at the entry stop. That makes it a
+ * way to send two numbers out of the child without a pipe or shared memory. */
+static void report(long rv, int err)
+{
+	syscall(SYS_getppid, rv, (long)err);
+}
+
 /* The syscalls the child makes, chosen so that every value we read back is
  * one we put there:
  *
@@ -79,12 +95,21 @@ static void expect(const char *what, unsigned long got, unsigned long want)
  *               single most likely arch-layer bug, so it matters that this
  *               syscall takes at least four arguments.
  *   getppid  -- again, but probe_redirect() turns this one into getpid.
+ *   getppid  -- again, but probe_retval() replaces what it returns.
+ *   close    -- of a real descriptor, but probe_cancel() stops it from running
+ *               and makes it return EPERM.
+ *   close    -- of the same descriptor, untouched. It can only succeed if the
+ *               cancelled one really did not run.
+ *
+ * After each changed return value the child calls report(), described below.
  *
  * No stdio in the child: printf() would mmap a buffer and write(2), inserting
  * syscalls between the ones we mean to observe.
  */
-static _Noreturn void child_body(void)
+static _Noreturn void child_body(int fd)
 {
+	long rv;
+
 	syscall(SYS_getppid);
 	syscall(SYS_mmap,
 		(unsigned long)0,
@@ -94,6 +119,15 @@ static _Noreturn void child_body(void)
 		(unsigned long)-1,
 		(unsigned long)0);
 	syscall(SYS_getppid);
+
+	errno = 0;
+	rv = syscall(SYS_getppid);
+	report(rv, errno);
+
+	errno = 0;
+	rv = syscall(SYS_close, fd);
+	report(rv, errno);
+	syscall(SYS_close, fd);
 	_exit(0);
 }
 
@@ -247,6 +281,107 @@ static void probe_redirect(pid_t pid, sl_regs *last)
 	*last = r;
 }
 
+/* Advance to the next syscall stop and fetch its registers. `where` names the
+ * stop in the failure message. Returns 0, or -1 after recording a failure. */
+static int regs_at_next_stop(pid_t pid, const char *where, sl_regs *r)
+{
+	int status;
+
+	if (next_syscall_stop(pid, &status) != 0) {
+		printf("    tracee vanished before the %s stop  FAIL\n", where);
+		failures++;
+		return -1;
+	}
+	if (sl_regs_get(pid, r) == -1) {
+		printf("    sl_regs_get(%s): %s  FAIL\n", where, strerror(errno));
+		failures++;
+		return -1;
+	}
+	return 0;
+}
+
+/* Consume the child's report() call and check what it says the child saw.
+ *
+ * Reading the return register back after writing it would only prove that the
+ * register was written. What matters to a sandbox is what the program receives,
+ * so the evidence is the value libc handed to the child's own code. */
+static void expect_report(pid_t pid, long rv, int err)
+{
+	sl_regs r;
+
+	if (regs_at_next_stop(pid, "report entry", &r) == -1)
+		return;
+	expect("nr of report", (unsigned long)sl_syscall_nr(&r),
+	       (unsigned long)SYS_getppid);
+	expect("child saw retval", sl_arg(&r, 0), (unsigned long)rv);
+	expect("child saw errno", sl_arg(&r, 1), (unsigned long)err);
+	(void)regs_at_next_stop(pid, "report exit", &r);
+}
+
+/* Let a getppid run normally, then replace its result at the exit stop. */
+static void probe_retval(pid_t pid)
+{
+	sl_regs r;
+
+	printf("\n  getppid with its return value replaced:\n");
+
+	if (regs_at_next_stop(pid, "entry", &r) == -1)
+		return;
+	expect("nr @entry", (unsigned long)sl_syscall_nr(&r),
+	       (unsigned long)SYS_getppid);
+
+	if (regs_at_next_stop(pid, "exit", &r) == -1)
+		return;
+	expect("retval before", (unsigned long)sl_retval(&r),
+	       (unsigned long)getpid());
+
+	if (sl_set_retval(pid, &r, PROBE_RETVAL) == -1) {
+		perror("    sl_set_retval");
+		failures++;
+		return;
+	}
+	expect("retval in snapshot", (unsigned long)sl_retval(&r),
+	       (unsigned long)PROBE_RETVAL);
+
+	expect_report(pid, PROBE_RETVAL, 0);
+}
+
+/* Block a syscall the way an `errno(EPERM)` policy will: cancel it at the entry
+ * stop by setting its number to -1, then set the result at the exit stop.
+ *
+ * The child sees -1 with errno EPERM, exactly as if the kernel had refused. That
+ * alone does not show the close was prevented, because a tracer that forgot to
+ * cancel would produce the same answer after the descriptor was already gone.
+ * So the caller follows this with a check that a second close still succeeds. */
+static void probe_cancel(pid_t pid)
+{
+	sl_regs r;
+
+	printf("\n  close cancelled with EPERM:\n");
+
+	if (regs_at_next_stop(pid, "entry", &r) == -1)
+		return;
+	expect("nr @entry", (unsigned long)sl_syscall_nr(&r),
+	       (unsigned long)SYS_close);
+	if (sl_set_syscall_nr(pid, &r, -1) == -1) {
+		perror("    sl_set_syscall_nr");
+		failures++;
+		return;
+	}
+
+	/* Fetch again rather than reusing the entry snapshot: sl_set_retval()
+	 * writes the whole register set back, not just the return value. */
+	if (regs_at_next_stop(pid, "exit", &r) == -1)
+		return;
+	if (sl_set_retval(pid, &r, -EPERM) == -1) {
+		perror("    sl_set_retval");
+		failures++;
+		return;
+	}
+
+	expect_report(pid, -1, EPERM);
+}
+
 /* A write to a tracee that no longer exists must fail loudly and leave the
  * caller's snapshot alone. A sandbox that believed the write had worked would
  * log a syscall as blocked when it was not. `r` is a snapshot from before the
@@ -272,6 +407,14 @@ int main(void)
 	printf("arch-probe\n");
 	printf("  arch layer : %s\n", sl_arch_name());
 	printf("  sl_regs    : %zu bytes\n", sizeof(sl_regs));
+
+	/* Opened before the fork so that both sides know its number. */
+	int fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
+
+	if (fd == -1) {
+		perror("open(/dev/null)");
+		return 1;
+	}
 
 	pid_t pid = fork();
 
@@ -303,7 +446,7 @@ int main(void)
 		 * have to assume control could fall through into the parent's
 		 * code below -- which is why the annotation is load-bearing
 		 * rather than decorative. */
-		child_body();
+		child_body(fd);
 	}
 
 	int status;
@@ -359,6 +502,18 @@ int main(void)
 	sl_regs last = { 0 };
 
 	probe_redirect(pid, &last);
+	probe_retval(pid);
+	probe_cancel(pid);
+
+	const struct expectation still_open = {
+		.name        = "close again, after the cancelled one",
+		.nr          = SYS_close,
+		.check_args  = false,
+		.retval_kind = RETVAL_EXACT,
+		.retval      = 0,
+	};
+
+	probe_one(pid, &still_open);
 
 	/* Let the child run to completion so we reap it rather than relying on
 	 * PTRACE_O_EXITKILL to clean up after us. */
