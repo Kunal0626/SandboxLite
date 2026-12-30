@@ -388,7 +388,8 @@ static void probe_cancel(pid_t pid)
  * tracee exited, and `pid` has already been reaped. */
 static void probe_dead_tracee(pid_t pid, sl_regs *r)
 {
-	long before = sl_syscall_nr(r);
+	long nr_before = sl_syscall_nr(r);
+	long rv_before = sl_retval(r);
 
 	printf("\n  sl_set_syscall_nr on a dead tracee:\n");
 
@@ -399,7 +400,18 @@ static void probe_dead_tracee(pid_t pid, sl_regs *r)
 	expect("return", (unsigned long)rc, (unsigned long)-1);
 	expect("errno", (unsigned long)err, (unsigned long)ESRCH);
 	expect("nr in snapshot", (unsigned long)sl_syscall_nr(r),
-	       (unsigned long)before);
+	       (unsigned long)nr_before);
+
+	printf("\n  sl_set_retval on a dead tracee:\n");
+
+	errno = 0;
+	rc = sl_set_retval(pid, r, PROBE_RETVAL);
+	err = errno;
+
+	expect("return", (unsigned long)rc, (unsigned long)-1);
+	expect("errno", (unsigned long)err, (unsigned long)ESRCH);
+	expect("retval in snapshot", (unsigned long)sl_retval(r),
+	       (unsigned long)rv_before);
 }
 
 int main(void)
