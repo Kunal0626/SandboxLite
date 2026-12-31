@@ -33,6 +33,9 @@ MOUNT_POINT="/home/ubuntu/sandboxlite"
 # gcc-x86-64-linux-gnu : cross-compiler. We cannot RUN x86-64 code here, but we
 #                    can prove the x86-64 arch layer still compiles, which
 #                    catches most of the ways it would rot.
+# libc6-dev-amd64-cross : the x86-64 libc headers and startup files. Only a
+#                    recommended package of the compiler, so it has to be named
+#                    here because we install with --no-install-recommends.
 PACKAGES=(
   build-essential
   libseccomp-dev
@@ -43,6 +46,7 @@ PACKAGES=(
   pkg-config
   python3
   gcc-x86-64-linux-gnu
+  libc6-dev-amd64-cross
 )
 
 say()  { printf '\n==> %s\n' "$*"; }

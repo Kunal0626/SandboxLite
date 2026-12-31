@@ -37,13 +37,20 @@ PROBE_BIN := $(BIN)/arch-probe
 PROG_SRC := $(wildcard tests/progs/*.c)
 PROG_BIN := $(patsubst tests/progs/%.c,$(BIN)/%,$(PROG_SRC))
 
+# The x86-64 arch layer cannot run on an aarch64 machine, but it can be built
+# there. X86_64_CC is separate from CC so that overriding one leaves the other
+# alone. On an x86-64 Ubuntu host the same name is the native compiler.
+X86_64_CC        ?= x86_64-linux-gnu-gcc
+X86_64_PROBE_SRC := src/arch_probe.c src/arch_x86_64.c
+X86_64_PROBE_BIN := $(BUILD)/x86_64/arch-probe
+
 # Host-side VM plumbing. These targets run on macOS, so they must not depend on
 # the platform guard below.
 VM_NAME ?= sandboxlite
 
 .DEFAULT_GOAL := all
 
-.PHONY: all check clean help arch platform \
+.PHONY: all check clean help arch platform cross-x86_64 x86_64-cc \
         vm-up vm-shell vm-test vm-destroy docker-build docker-test
 
 all: platform $(PROBE_BIN) $(PROG_BIN)
@@ -89,6 +96,35 @@ check: all
 	./$(BIN)/hello
 	@echo
 	@echo "all Phase 1 checks passed"
+
+# Compile and link the probe against the x86-64 arch layer, without running it.
+#
+# This proves that the layer still matches arch.h and the x86-64 system headers.
+# It does not prove that it reads the right registers: only running the probe on
+# x86-64 does that. ptrace does not work under qemu-user, so emulating it here
+# is not an option.
+#
+# -Werror because nobody reads the output of a build whose program never runs.
+cross-x86_64: platform $(X86_64_PROBE_BIN)
+	@echo "cross-built, not run: $(X86_64_PROBE_BIN)"
+
+x86_64-cc:
+	@command -v $(X86_64_CC) >/dev/null 2>&1 || { \
+	  printf '\n  No x86-64 compiler: %s not found.\n' "$(X86_64_CC)"; \
+	  printf '  Re-run ./vm/setup.sh, or on Ubuntu:\n'; \
+	  printf '    sudo apt-get install gcc-x86-64-linux-gnu libc6-dev-amd64-cross\n\n'; \
+	  exit 1; \
+	}
+	@echo '#include <sys/types.h>' | $(X86_64_CC) -E -x c - >/dev/null 2>&1 || { \
+	  printf '\n  %s has no x86-64 C library headers.\n' "$(X86_64_CC)"; \
+	  printf '  Re-run ./vm/setup.sh, or on Ubuntu:\n'; \
+	  printf '    sudo apt-get install libc6-dev-amd64-cross\n\n'; \
+	  exit 1; \
+	}
+
+$(X86_64_PROBE_BIN): $(X86_64_PROBE_SRC) src/arch.h | x86_64-cc
+	mkdir -p $(@D)
+	$(X86_64_CC) $(CFLAGS) -Werror $(CPPFLAGS) -o $@ $(X86_64_PROBE_SRC) $(LDFLAGS)
 
 clean:
 	$(RM) -r $(BUILD)
@@ -137,4 +173,5 @@ help:
 	@printf '  all          build arch-probe and the test programs\n'
 	@printf '  check        run the Phase 1 checks\n'
 	@printf '  arch         show which arch layer was selected\n'
+	@printf '  cross-x86_64 compile the x86-64 arch layer without running it\n'
 	@printf '  clean        remove build output\n'
