@@ -50,7 +50,7 @@ VM_NAME ?= sandboxlite
 
 .DEFAULT_GOAL := all
 
-.PHONY: all check clean help arch platform cross-x86_64 x86_64-cc \
+.PHONY: all check clean help arch platform cross-x86_64 x86_64-cc cross-test \
         vm-up vm-shell vm-test vm-destroy docker-build docker-test
 
 all: platform $(PROBE_BIN) $(PROG_BIN)
@@ -126,6 +126,11 @@ $(X86_64_PROBE_BIN): $(X86_64_PROBE_SRC) src/arch.h | x86_64-cc
 	mkdir -p $(@D)
 	$(X86_64_CC) $(CFLAGS) -Werror $(CPPFLAGS) -o $@ $(X86_64_PROBE_SRC) $(LDFLAGS)
 
+# Check that cross-x86_64 fails when the layer is broken, not just that it passes.
+cross-test: platform x86_64-cc
+	@echo "== cross-x86_64 =="
+	X86_64_CC='$(X86_64_CC)' ./tests/cross_x86_64.sh
+
 clean:
 	$(RM) -r $(BUILD)
 
@@ -143,7 +148,7 @@ vm-test:
 	COPYFILE_DISABLE=1 tar --no-xattrs --exclude ./.git --exclude ./build -cf - . | \
 	  multipass exec $(VM_NAME) -- bash -c 'set -e; \
 	    dir=$$(mktemp -d /tmp/sandboxlite.XXXXXX); tar -xf - -C "$$dir"; \
-	    echo "testing in $$dir"; make -C "$$dir" check'
+	    echo "testing in $$dir"; make -C "$$dir" check cross-test'
 
 vm-destroy:
 	multipass delete --purge $(VM_NAME)
@@ -174,4 +179,5 @@ help:
 	@printf '  check        run the Phase 1 checks\n'
 	@printf '  arch         show which arch layer was selected\n'
 	@printf '  cross-x86_64 compile the x86-64 arch layer without running it\n'
+	@printf '  cross-test   check that cross-x86_64 catches a broken arch layer\n'
 	@printf '  clean        remove build output\n'
