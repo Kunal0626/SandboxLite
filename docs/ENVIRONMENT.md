@@ -14,6 +14,7 @@ Recorded on 28 December 2026.
 | Kernel | Linux 6.8.0-155-generic aarch64 |
 | CPUs, memory | 2, 2 GB |
 | gcc | 13.3.0 |
+| x86-64 cross gcc, libc headers | 13.3.0, 2.39 |
 | glibc | 2.39 |
 | libseccomp | 2.5.5 |
 | strace | 6.8 |
@@ -65,8 +66,23 @@ number was set to -1 came back with 3, its own first argument, because aarch64
 keeps argument 0 and the return value in `x0` and the kernel leaves it alone. A
 tracer must therefore always set the return value of a call it blocks.
 
+Added on 31 December 2026, same VM, also passing:
+
+| Check | Result |
+|---|---|
+| cross-x86_64: the probe and the x86-64 arch layer build with `-Werror` into an x86-64 binary | pass |
+| cross-test: a wrong register, a missing function, a wrong signature or a warning fails the build | pass |
+| cross-test: a missing cross-compiler, or one without libc headers, is reported by name | pass |
+
+`make vm-test` now runs these after `make check`. They were also run against
+three deliberately wrong Makefiles, and each one failed: `-Werror` removed,
+compiler errors ignored, and the aarch64 layer built in place of the x86-64 one.
+
+A VM created before this date has the cross-compiler but not its libc headers,
+because Ubuntu only recommends that package. Re-run `./vm/setup.sh` to add it.
+
 ## Not covered yet
 
-- The x86-64 arch layer has not been run. This VM is aarch64, and ptrace does
+- The x86-64 arch layer compiles but has not been run. This VM is aarch64, and ptrace does
   not work under qemu-user emulation. That includes the `ENOSYS` result that
   `src/arch.h` describes for a cancelled call on x86-64.
