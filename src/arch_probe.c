@@ -208,10 +208,11 @@ static void probe_one(pid_t pid, const struct expectation *e)
 		return;
 	}
 
-	/* The orig_rax trap, checked explicitly: on x86-64 the return value
-	 * lands in the same register the syscall number arrived in, so an arch
-	 * layer that reads rax instead of orig_rax passes the entry check above
-	 * and fails this one. */
+	/* The number must survive the return value arriving. On aarch64 that
+	 * lands in x0, so a layer that confuses x0 with x8 is caught here. On
+	 * x86-64 it lands in rax, the register the number was passed in, but a
+	 * layer that reads rax instead of orig_rax already fails the entry check
+	 * above: the kernel puts -ENOSYS in rax before the tracer looks. */
 	expect("nr @exit", (unsigned long)sl_syscall_nr(&r),
 	       (unsigned long)e->nr);
 

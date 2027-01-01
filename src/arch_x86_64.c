@@ -48,8 +48,9 @@ long sl_syscall_nr(const sl_regs *r)
 	 * and the exit stop.
 	 *
 	 * Reading rax here is the single most common bug in hand-written
-	 * tracers: it appears to work at syscall entry and reports nonsense at
-	 * syscall exit. */
+	 * tracers, and it is wrong at both stops. At entry the kernel has
+	 * already put -ENOSYS in rax, as the result to give if nothing handles
+	 * the call; at exit rax holds the real result. */
 	return (long)r->orig_rax;
 }
 

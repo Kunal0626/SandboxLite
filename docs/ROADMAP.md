@@ -31,7 +31,7 @@ Goal: The probe passes on aarch64 in the VM and x86-64 in CI.
 - [x] Tue 29 Dec: Add probe checks for sl_set_retval, including a cancelled call returning EPERM
 - [ ] Wed 30 Dec: Finish the aarch64 arch layer exercise and promote it to src/
 - [x] Thu 31 Dec: Add a Makefile target that cross-compiles the x86-64 arch layer
-- [ ] Fri 1 Jan: Add GitHub Actions: build and run make check on x86-64
+- [x] Fri 1 Jan: Add GitHub Actions: build and run make check on x86-64
 - [ ] Sat 2 Jan: Start docs/ARCHITECTURE.md: arch layer and why Docker needs its flags
 - [ ] Sun 3 Jan: Write README build instructions for the VM and Docker
 

@@ -81,8 +81,37 @@ compiler errors ignored, and the aarch64 layer built in place of the x86-64 one.
 A VM created before this date has the cross-compiler but not its libc headers,
 because Ubuntu only recommends that package. Re-run `./vm/setup.sh` to add it.
 
-## Not covered yet
+Added on 1 January 2027, same VM, also passing:
 
-- The x86-64 arch layer compiles but has not been run. This VM is aarch64, and ptrace does
-  not work under qemu-user emulation. That includes the `ENOSYS` result that
-  `src/arch.h` describes for a cancelled call on x86-64.
+| Check | Result |
+|---|---|
+| probe-test: `make check` fails for four wrong aarch64 arch layers, each at the expected check | pass |
+| probe-test: `make check` fails when a test program exits with an error | pass |
+
+`make vm-test` now runs these too.
+
+## x86-64 in CI
+
+This VM is aarch64 and ptrace does not work under qemu-user emulation, so the
+x86-64 arch layer runs in GitHub Actions instead, on every push to `main` and
+every pull request. The workflow is `.github/workflows/ci.yml` and uses GitHub's
+`ubuntu-24.04` x86-64 runners.
+
+The [first run](https://github.com/Kunal0626/SandboxLite/actions/runs/53107384719),
+on 1 January 2027, was also the first time the x86-64 layer was run at all:
+
+| Check | Result |
+|---|---|
+| make check, on the runner | pass |
+| make probe-test: `make check` fails for four wrong x86-64 arch layers, each at the expected check | pass |
+| make cross-test | pass |
+| make docker-test: `make check` in the Dockerfile's image | pass |
+
+Two of the wrong layers also show what the x86-64 kernel does:
+
+- With the return value written to `rdx` instead of `rax`, the cancelled `close`
+  gave the child `ENOSYS`. That is what `src/arch.h` says a cancelled call
+  returns on x86-64 when the tracer does not replace it.
+- With the syscall number read from `rax` instead of `orig_rax`, the probe got
+  -38, which is `-ENOSYS`, at the entry stop. So that mistake is visible at entry
+  too, not only at exit as the comments in `src/` used to say.
