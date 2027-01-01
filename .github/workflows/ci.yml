@@ -35,6 +35,9 @@ jobs:
       - name: make check
         run: make check
 
+      - name: make probe-test
+        run: make probe-test
+
       - name: make cross-test
         run: make cross-test
 

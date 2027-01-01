@@ -50,7 +50,7 @@ VM_NAME ?= sandboxlite
 
 .DEFAULT_GOAL := all
 
-.PHONY: all check clean help arch platform cross-x86_64 x86_64-cc cross-test \
+.PHONY: all check clean help arch platform cross-x86_64 x86_64-cc cross-test probe-test \
         vm-up vm-shell vm-test vm-destroy docker-build docker-test
 
 all: platform $(PROBE_BIN) $(PROG_BIN)
@@ -96,6 +96,11 @@ check: all
 	./$(BIN)/hello
 	@echo
 	@echo "all Phase 1 checks passed"
+
+# Check that `make check` fails when the arch layer is wrong, not just that it passes.
+probe-test: platform
+	@echo "== probe-test =="
+	./tests/probe_mutations.sh
 
 # Compile and link the probe against the x86-64 arch layer, without running it.
 #
@@ -148,7 +153,7 @@ vm-test:
 	COPYFILE_DISABLE=1 tar --no-xattrs --exclude ./.git --exclude ./build -cf - . | \
 	  multipass exec $(VM_NAME) -- bash -c 'set -e; \
 	    dir=$$(mktemp -d /tmp/sandboxlite.XXXXXX); tar -xf - -C "$$dir"; \
-	    echo "testing in $$dir"; make -C "$$dir" check cross-test'
+	    echo "testing in $$dir"; make -C "$$dir" check probe-test cross-test'
 
 vm-destroy:
 	multipass delete --purge $(VM_NAME)
@@ -177,6 +182,7 @@ help:
 	@printf '\nTargets (run inside Linux):\n'
 	@printf '  all          build arch-probe and the test programs\n'
 	@printf '  check        run the Phase 1 checks\n'
+	@printf '  probe-test   check that make check catches a wrong arch layer\n'
 	@printf '  arch         show which arch layer was selected\n'
 	@printf '  cross-x86_64 compile the x86-64 arch layer without running it\n'
 	@printf '  cross-test   check that cross-x86_64 catches a broken arch layer\n'
