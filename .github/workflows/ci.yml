@@ -1,0 +1,52 @@
+# Builds SandboxLite and runs its checks on x86-64.
+#
+# The development VM is aarch64 and ptrace does not work under qemu-user, so this
+# is the only place where the x86-64 arch layer is run rather than just compiled.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Nothing here writes to the repository.
+permissions:
+  contents: read
+
+jobs:
+  x86-64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Pinned to a commit because a tag can be moved.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # On an aarch64 runner every check below would still pass, and would test
+      # the wrong arch layer.
+      - name: Require an x86-64 machine
+        run: |
+          uname -srm
+          gcc --version | head -n 1
+          make arch
+          test "$(uname -m)" = x86_64
+
+      - name: make check
+        run: make check
+
+      - name: make cross-test
+        run: make cross-test
+
+  # The same checks in the image that the Dockerfile describes, with the flags
+  # that docker-test passes to it.
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: make docker-test
+        run: make docker-test
