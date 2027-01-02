@@ -9,10 +9,8 @@
 # ones. On an arm64 host this builds an arm64 image; in CI on an x86-64 runner it
 # builds an x86-64 image. That is how both arch layers get exercised.
 #
-# Running it needs two flags that are documented in the Makefile's docker-test
-# target and in docs/ARCHITECTURE.md:
-#   --cap-add=SYS_PTRACE
-#   --security-opt seccomp=unconfined   (Docker's own profile blocks seccomp(2))
+# Running it needs no extra capabilities or security options. See
+# docs/ARCHITECTURE.md for why, and for what Docker's own filter still changes.
 FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive

@@ -2,12 +2,12 @@
 #
 # Create and provision the Linux VM that SandboxLite is developed and tested in.
 #
-# Why a VM and not a container: SandboxLite installs its own seccomp-bpf filter.
-# Docker's default seccomp profile only permits the seccomp(2) syscall for
-# processes holding CAP_SYS_ADMIN, so inside a default container our Phase 5
-# filter cannot be installed at all. A VM gives real root, a real kernel version
-# to cite in benchmarks, working sysctls, and genuine isolation for the fork and
-# mount escape tests. The Dockerfile still exists for anyone cloning the repo.
+# Why a VM and not a container: a container shares its host's kernel and runs
+# under the container runtime's own seccomp filter, which makes some syscalls
+# fail that would otherwise work. A VM gives real root, a real kernel version to
+# cite in benchmarks, working sysctls, no second filter, and genuine isolation
+# for the fork and mount escape tests. The Dockerfile still exists for anyone
+# cloning the repo, and the checks pass there too.
 #
 # This script is idempotent: re-running it is safe and is the normal way to
 # repair a half-provisioned VM.

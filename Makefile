@@ -164,16 +164,11 @@ vm-destroy:
 docker-build:
 	docker build -t sandboxlite:dev .
 
-# --cap-add=SYS_PTRACE: lets the tracer attach to its own children under
-#   Docker's reduced capability set.
-# --security-opt seccomp=unconfined: Docker's own default seccomp profile only
-#   permits the seccomp(2) syscall for processes holding CAP_SYS_ADMIN, so
-#   without this our Phase 5 filter cannot be installed at all. Documented in
-#   docs/ARCHITECTURE.md -- it is the price of demonstrating a sandbox inside a
-#   sandbox.
+# No --cap-add and no --security-opt, on purpose. Tracing your own child and
+# filtering yourself need no capability, and Docker's default seccomp profile
+# allows both ptrace(2) and seccomp(2). See docs/ARCHITECTURE.md.
 docker-test: docker-build
-	docker run --rm --cap-add=SYS_PTRACE --security-opt seccomp=unconfined \
-	  sandboxlite:dev make check
+	docker run --rm sandboxlite:dev make check
 
 help:
 	@printf 'Targets (run on the macOS host):\n'

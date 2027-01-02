@@ -41,8 +41,8 @@ jobs:
       - name: make cross-test
         run: make cross-test
 
-  # The same checks in the image that the Dockerfile describes, with the flags
-  # that docker-test passes to it.
+  # The same checks in the image that the Dockerfile describes, in a container
+  # with Docker's default security settings.
   docker:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
