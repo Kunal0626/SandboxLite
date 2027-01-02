@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
 # Checks that `make check` fails when the arch layer reads or writes the wrong
-# register.
+# register, or when a test program finds a problem.
 #
 # CI trusts the exit status of `make check` and nobody reads the output of a
 # passing run. So each case below puts one realistic mistake into a scratch copy
-# of the arch layer for this machine and requires both a non-zero exit and the
-# check that should have caught it.
+# of the source and requires both a non-zero exit and the check that should have
+# caught it.
 #
 # Run it from the repo root in Linux: make probe-test
 
@@ -67,6 +67,14 @@ fi
 
 expect_failure "a test program that exits with an error" \
   tests/progs/hello.c 's/return 0;/return 3;/' 'hello\] Error 3\|check\] Error 3'
+
+expect_failure "a seccomp filter that blocks nothing" \
+  tests/progs/seccomp_install.c 's/SECCOMP_RET_ERRNO | EPERM/SECCOMP_RET_ALLOW/' \
+  'filtered getppid returned'
+
+expect_failure "a seccomp filter that the kernel rejects" \
+  tests/progs/seccomp_install.c 's/SYS_getppid, 0, 1)/SYS_getppid, 0, 9)/' \
+  'seccomp(2): Invalid argument'
 
 case "$(uname -m)" in
 x86_64)

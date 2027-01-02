@@ -87,13 +87,16 @@ $(BIN)/%: tests/progs/%.c | $(BIN)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -o $@ $< $(LDFLAGS)
 
 # Phase 1's definition of "working": the arch layer reads the registers it
-# claims to, and a traced toy program still runs to completion.
+# claims to, a toy program runs to completion, and seccomp-bpf filters work here.
 check: all
 	@echo "== arch-probe =="
 	./$(PROBE_BIN)
 	@echo
 	@echo "== hello (untraced) =="
 	./$(BIN)/hello
+	@echo
+	@echo "== seccomp_install =="
+	./$(BIN)/seccomp_install
 	@echo
 	@echo "all Phase 1 checks passed"
 
