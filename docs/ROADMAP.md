@@ -32,7 +32,7 @@ Goal: The probe passes on aarch64 in the VM and x86-64 in CI.
 - [ ] Wed 30 Dec: Finish the aarch64 arch layer exercise and promote it to src/
 - [x] Thu 31 Dec: Add a Makefile target that cross-compiles the x86-64 arch layer
 - [x] Fri 1 Jan: Add GitHub Actions: build and run make check on x86-64
-- [ ] Sat 2 Jan: Start docs/ARCHITECTURE.md: arch layer and why Docker needs its flags
+- [x] Sat 2 Jan: Start docs/ARCHITECTURE.md: arch layer and why Docker needs no extra flags
 - [ ] Sun 3 Jan: Write README build instructions for the VM and Docker
 
 ## Week 2: Tracer loop, one process (4 Jan to 10 Jan)

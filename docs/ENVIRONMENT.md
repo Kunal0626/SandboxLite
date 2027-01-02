@@ -90,6 +90,16 @@ Added on 1 January 2027, same VM, also passing:
 
 `make vm-test` now runs these too.
 
+Added on 2 January 2027, same VM, also passing:
+
+| Check | Result |
+|---|---|
+| seccomp_install: an ordinary user can install a seccomp-bpf filter, and it blocks `getppid` with `EPERM` | pass |
+| probe-test: `make check` fails for a filter that blocks nothing and for one the kernel rejects | pass |
+
+`make check` also passes in a container with Docker's default settings. The
+settings tried are in [ARCHITECTURE.md](ARCHITECTURE.md#running-in-docker).
+
 ## x86-64 in CI
 
 This VM is aarch64 and ptrace does not work under qemu-user emulation, so the
